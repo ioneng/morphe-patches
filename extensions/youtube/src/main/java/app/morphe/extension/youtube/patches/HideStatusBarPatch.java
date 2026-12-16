@@ -473,6 +473,72 @@ public final class HideStatusBarPatch {
         private int systemBarsBehavior;
         private long lastGeometryProbeTime;
         private String lastGeometryProbe;
+        private String lastCutoutSample;
+        private static Rect savedCamera;
+        private static int savedWidth, savedHeight, savedRotation, savedDisplayId;
+        private static long savedAt;
+
+        private static Rect rotateCamera(Rect source, int width, int height, int turns) {
+            Rect result = new Rect(source);
+            for (int i = 0; i < turns; i++) {
+                result.set(result.top, width - result.right, result.bottom, width - result.left);
+                int previousWidth = width;
+                width = height;
+                height = previousWidth;
+            }
+            return result;
+        }
+
+        @RequiresApi(30)
+        private String sampleCamera(boolean tabletop, long now, WindowInsets root) {
+            Display display = decorView.getDisplay();
+            if (display == null) return "no display";
+            int id = display.getDisplayId();
+            int rotation = display.getRotation();
+            WindowMetrics maximum = activity.getWindowManager().getMaximumWindowMetrics();
+            Rect bounds = maximum.getBounds();
+            int width = bounds.width();
+            int height = bounds.height();
+            String prefix = "tabletop=" + tabletop + ", display=" + id + ", rotation=" + rotation
+                    + ", bounds=" + bounds;
+            if (!tabletop) {
+                DisplayCutout camera = display.getCutout();
+                String source = "display";
+                if (camera == null || camera.getBoundingRects().isEmpty()) {
+                    camera = maximum.getWindowInsets().getDisplayCutout();
+                    source = "maximum";
+                }
+                if ((camera == null || camera.getBoundingRects().isEmpty())
+                        && decorView.getWidth() == width && decorView.getHeight() == height) {
+                    camera = root.getDisplayCutout();
+                    source = "root";
+                }
+                if (camera == null || camera.getBoundingRects().size() != 1) {
+                    return prefix + ", camera=" + camera;
+                }
+                Rect rect = camera.getBoundingRects().get(0);
+                if (rect.isEmpty() || !bounds.contains(rect)) return prefix + ", invalid=" + rect;
+                savedCamera = new Rect(rect);
+                savedWidth = width;
+                savedHeight = height;
+                savedRotation = rotation;
+                savedDisplayId = id;
+                savedAt = now;
+                return prefix + ", source=" + source + ", saved=" + rect;
+            }
+            if (savedCamera == null || id != savedDisplayId || now - savedAt > 120000) {
+                return prefix + ", no recent matching sample";
+            }
+            int turns = (rotation - savedRotation + 4) % 4;
+            boolean swap = turns % 2 != 0;
+            if (width != (swap ? savedHeight : savedWidth)
+                    || height != (swap ? savedWidth : savedHeight)) {
+                return prefix + ", incompatible source=" + savedWidth + "x" + savedHeight;
+            }
+            Rect predicted = rotateCamera(savedCamera, savedWidth, savedHeight, turns);
+            return prefix + ", saved=" + savedCamera + ", sourceRotation=" + savedRotation
+                    + ", predictedScreen=" + predicted;
+        }
 
         private TabletopStatusBar(Activity activity) {
             this.activity = activity;
@@ -496,7 +562,7 @@ public final class HideStatusBarPatch {
         // Temporary diagnostic: observe the actual tabletop window instead of the optional
         // fullscreen player layout callback. Do not change any layout or transforms.
         private boolean probeTabletopGeometry() {
-            if (tabletopStatusBar.get() != this || !hidden || !isTabletopPlayer()) {
+            if (tabletopStatusBar.get() != this) {
                 lastGeometryProbe = null;
                 return true;
             }
@@ -508,6 +574,18 @@ public final class HideStatusBarPatch {
             try {
                 WindowInsets insets = decorView.getRootWindowInsets();
                 if (insets == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                    return true;
+                }
+                boolean tabletop = isTabletopPlayer();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    String sample = sampleCamera(tabletop, now, insets);
+                    if (!sample.equals(lastCutoutSample)) {
+                        lastCutoutSample = sample;
+                        Logger.printDebug(() -> "Camera projection: " + sample);
+                    }
+                }
+                if (!hidden || !tabletop) {
+                    lastGeometryProbe = null;
                     return true;
                 }
                 DisplayCutout cutout = insets.getDisplayCutout();
