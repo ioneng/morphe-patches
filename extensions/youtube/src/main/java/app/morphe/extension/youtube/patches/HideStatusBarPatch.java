@@ -471,12 +471,19 @@ public final class HideStatusBarPatch {
          * System bars behavior before the status bar was hidden, restored when it is shown again.
          */
         private int systemBarsBehavior;
-        private long lastGeometryProbeTime;
-        private String lastGeometryProbe;
-        private String lastCutoutSample;
-        private static Rect savedCamera;
-        private static int savedWidth, savedHeight, savedRotation, savedDisplayId;
-        private static long savedAt;
+        private View surface;
+        private Rect originalClip;
+        private Rect appliedClip;
+        private final int[] origin = new int[2];
+        private final Rect visibleVideo = new Rect();
+        // The activity can restart during rotation. Keep the last matching display geometry.
+        private static Rect cameraBounds;
+        private static int cameraRotation;
+        private static int cameraDisplay;
+        private static int cameraWidth;
+        private static int cameraHeight;
+        private long lastSample;
+        private boolean wasTabletop;
 
         private static Rect rotateCamera(Rect source, int width, int height, int turns) {
             Rect result = new Rect(source);
@@ -489,57 +496,6 @@ public final class HideStatusBarPatch {
             return result;
         }
 
-        @RequiresApi(30)
-        private String sampleCamera(boolean tabletop, long now, WindowInsets root) {
-            Display display = decorView.getDisplay();
-            if (display == null) return "no display";
-            int id = display.getDisplayId();
-            int rotation = display.getRotation();
-            WindowMetrics maximum = activity.getWindowManager().getMaximumWindowMetrics();
-            Rect bounds = maximum.getBounds();
-            int width = bounds.width();
-            int height = bounds.height();
-            String prefix = "tabletop=" + tabletop + ", display=" + id + ", rotation=" + rotation
-                    + ", bounds=" + bounds;
-            if (!tabletop) {
-                DisplayCutout camera = display.getCutout();
-                String source = "display";
-                if (camera == null || camera.getBoundingRects().isEmpty()) {
-                    camera = maximum.getWindowInsets().getDisplayCutout();
-                    source = "maximum";
-                }
-                if ((camera == null || camera.getBoundingRects().isEmpty())
-                        && decorView.getWidth() == width && decorView.getHeight() == height) {
-                    camera = root.getDisplayCutout();
-                    source = "root";
-                }
-                if (camera == null || camera.getBoundingRects().size() != 1) {
-                    return prefix + ", camera=" + camera;
-                }
-                Rect rect = camera.getBoundingRects().get(0);
-                if (rect.isEmpty() || !bounds.contains(rect)) return prefix + ", invalid=" + rect;
-                savedCamera = new Rect(rect);
-                savedWidth = width;
-                savedHeight = height;
-                savedRotation = rotation;
-                savedDisplayId = id;
-                savedAt = now;
-                return prefix + ", source=" + source + ", saved=" + rect;
-            }
-            if (savedCamera == null || id != savedDisplayId || now - savedAt > 120000) {
-                return prefix + ", no recent matching sample";
-            }
-            int turns = (rotation - savedRotation + 4) % 4;
-            boolean swap = turns % 2 != 0;
-            if (width != (swap ? savedHeight : savedWidth)
-                    || height != (swap ? savedWidth : savedHeight)) {
-                return prefix + ", incompatible source=" + savedWidth + "x" + savedHeight;
-            }
-            Rect predicted = rotateCamera(savedCamera, savedWidth, savedHeight, turns);
-            return prefix + ", saved=" + savedCamera + ", sourceRotation=" + savedRotation
-                    + ", predictedScreen=" + predicted;
-        }
-
         private TabletopStatusBar(Activity activity) {
             this.activity = activity;
             window = activity.getWindow();
@@ -548,7 +504,9 @@ public final class HideStatusBarPatch {
             // The app shows the status bar again after some dialogs, and showing it can fail during
             // a posture change, so the state is checked again whenever the window is laid out.
             decorView.getViewTreeObserver().addOnGlobalLayoutListener(this::update);
-            decorView.getViewTreeObserver().addOnPreDrawListener(this::probeTabletopGeometry);
+            if (AVOID_CUTOUT && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                decorView.getViewTreeObserver().addOnPreDrawListener(this::applyCameraClearance);
+            }
             postUpdate();
         }
 
@@ -559,107 +517,135 @@ public final class HideStatusBarPatch {
             decorView.post(this::update);
         }
 
-        // Temporary diagnostic: observe the actual tabletop window instead of the optional
-        // fullscreen player layout callback. Do not change any layout or transforms.
-        private boolean probeTabletopGeometry() {
-            if (tabletopStatusBar.get() != this) {
-                lastGeometryProbe = null;
-                return true;
-            }
-            long now = SystemClock.uptimeMillis();
-            if (now - lastGeometryProbeTime < 250) {
-                return true;
-            }
-            lastGeometryProbeTime = now;
+        @RequiresApi(30)
+        private boolean applyCameraClearance() {
             try {
-                WindowInsets insets = decorView.getRootWindowInsets();
-                if (insets == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                if (tabletopStatusBar.get() != this) {
+                    releaseSurface();
                     return true;
                 }
-                boolean tabletop = isTabletopPlayer();
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    String sample = sampleCamera(tabletop, now, insets);
-                    if (!sample.equals(lastCutoutSample)) {
-                        lastCutoutSample = sample;
-                        Logger.printDebug(() -> "Camera projection: " + sample);
-                    }
+                boolean tabletop = hidden && isTabletopPlayer();
+                long now = SystemClock.uptimeMillis();
+                if (!tabletop) releaseSurface();
+                boolean sample = tabletop != wasTabletop || now - lastSample >= 250;
+                if (sample) {
+                    lastSample = now;
+                    wasTabletop = tabletop;
+                    sampleCamera(tabletop);
                 }
-                if (!hidden || !tabletop) {
-                    lastGeometryProbe = null;
+                if (!tabletop || projected == null) {
+                    releaseSurface();
                     return true;
                 }
-                DisplayCutout cutout = insets.getDisplayCutout();
-                StringBuilder result = new StringBuilder("Tabletop horizontal probe: avoid=")
-                        .append(AVOID_CUTOUT)
-                        .append(", cutout=").append(cutout == null ? "none" : cutout.getBoundingRects())
-                        .append(", safeLeft=").append(cutout == null ? 0 : cutout.getSafeInsetLeft())
-                        .append(", safeRight=").append(cutout == null ? 0 : cutout.getSafeInsetRight())
-                        .append(", root=").append(describeProbeView(decorView));
-                Display display = decorView.getDisplay();
-                if (display != null) {
-                    result.append(", displayId=").append(display.getDisplayId())
-                            .append(", rotation=").append(display.getRotation());
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        result.append(", displayCutout=").append(display.getCutout());
-                    }
+                if (surface == null || !surface.isShown() || !surface.isAttachedToWindow()) {
+                    releaseSurface();
+                    if (!sample) return true;
+                    surface = findVideo(decorView, false);
+                    if (surface == null) return true;
+                    originalClip = surface.getClipBounds();
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    WindowMetrics current = activity.getWindowManager().getCurrentWindowMetrics();
-                    WindowMetrics maximum = activity.getWindowManager().getMaximumWindowMetrics();
-                    result.append(", currentBounds=").append(current.getBounds())
-                            .append(", currentCutout=").append(current.getWindowInsets().getDisplayCutout())
-                            .append(", currentCutoutInsets=").append(current.getWindowInsets()
-                                    .getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout()))
-                            .append(", maximumBounds=").append(maximum.getBounds())
-                            .append(", maximumCutout=").append(maximum.getWindowInsets().getDisplayCutout())
-                            .append(", maximumCutoutInsets=").append(maximum.getWindowInsets()
-                                    .getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout()));
+                if (!surface.getGlobalVisibleRect(visibleVideo)) {
+                    releaseSurface();
+                    return true;
                 }
-                appendProbeViews(decorView, result, 0);
-                String message = result.toString();
-                if (!message.equals(lastGeometryProbe)) {
-                    lastGeometryProbe = message;
-                    Logger.printDebug(() -> message);
+                decorView.getLocationOnScreen(origin);
+                visibleVideo.offset(origin[0], origin[1]);
+                surface.getLocationOnScreen(origin);
+                Rect clip = cameraClip(projected, visibleVideo, cameraScreenWidth,
+                        origin[0], surface.getWidth(), surface.getHeight(), originalClip);
+                if (clip == null) {
+                    restoreClip();
+                } else if (!clip.equals(appliedClip)) {
+                    surface.setClipBounds(clip);
+                    appliedClip = clip;
+                    Logger.printDebug(() -> "Tabletop camera clip " + clip);
                 }
             } catch (Exception ex) {
-                Logger.printException(() -> "Tabletop horizontal probe failure", ex);
+                releaseSurface();
+                Logger.printException(() -> "Tabletop camera clearance failed", ex);
             }
             return true;
         }
 
-        private static void appendProbeViews(View view, StringBuilder result, int depth) {
-            if (depth > 40 || result.length() > 6000 || view.getVisibility() != View.VISIBLE) {
-                return;
+        private Rect projected;
+        private int cameraScreenWidth;
+
+        @RequiresApi(30)
+        private void sampleCamera(boolean tabletop) {
+            projected = null;
+            Display display = decorView.getDisplay();
+            if (display == null || activity.isInMultiWindowMode()) return;
+            WindowMetrics metrics = activity.getWindowManager().getMaximumWindowMetrics();
+            Rect bounds = metrics.getBounds();
+            int width = bounds.width();
+            int height = bounds.height();
+            int rotation = display.getRotation();
+            if (width != decorView.getWidth() || height != decorView.getHeight()) return;
+            DisplayCutout cutout = display.getCutout();
+            if (cutout == null) cutout = metrics.getWindowInsets().getDisplayCutout();
+            WindowInsets root = decorView.getRootWindowInsets();
+            if (cutout == null && root != null) cutout = root.getDisplayCutout();
+            if (cutout != null) {
+                if (cutout.getBoundingRects().size() != 1) return;
+                Rect rect = cutout.getBoundingRects().get(0);
+                if (rect.isEmpty() || !bounds.contains(rect)) return;
+                cameraBounds = new Rect(rect);
+                cameraWidth = width;
+                cameraHeight = height;
+                cameraRotation = rotation;
+                cameraDisplay = display.getDisplayId();
             }
-            String name = view.getClass().getName();
-            if (name.endsWith("YouTubePlayerViewNotForReflection")
-                    || name.endsWith("player.ui.PlayerView")
-                    || view instanceof SurfaceView || view instanceof TextureView) {
-                result.append(", target=").append(describeProbeView(view));
-                if (view.getParent() instanceof View parent) {
-                    result.append(", parent=").append(describeProbeView(parent));
-                }
-            }
-            if (view instanceof ViewGroup group) {
-                for (int i = 0; i < group.getChildCount(); i++) {
-                    appendProbeViews(group.getChildAt(i), result, depth + 1);
-                }
-            }
+            if (!tabletop || cameraBounds == null || cameraDisplay != display.getDisplayId()) return;
+            int turns = (rotation - cameraRotation + 4) % 4;
+            boolean swap = turns % 2 != 0;
+            if (width != (swap ? cameraHeight : cameraWidth)
+                    || height != (swap ? cameraWidth : cameraHeight)) return;
+            cameraScreenWidth = width;
+            projected = rotateCamera(cameraBounds, cameraWidth, cameraHeight, turns);
         }
 
-        private static String describeProbeView(View view) {
-            int[] location = new int[2];
-            view.getLocationInWindow(location);
-            Rect visible = new Rect();
-            boolean hasVisibleRect = view.getGlobalVisibleRect(visible);
-            int[] screenLocation = new int[2];
-            view.getLocationOnScreen(screenLocation);
-            return view.getClass().getSimpleName() + " windowXY=" + location[0] + "," + location[1]
-                    + " screenXY=" + screenLocation[0] + "," + screenLocation[1]
-                    + " size=" + view.getWidth() + "x" + view.getHeight()
-                    + " visible=" + hasVisibleRect + ":" + visible
-                    + " scale=" + view.getScaleX() + "," + view.getScaleY()
-                    + " translation=" + view.getTranslationX() + "," + view.getTranslationY();
+        private static View findVideo(View view, boolean inPlayer) {
+            if (!view.isShown()) return null;
+            if (inPlayer && (view instanceof SurfaceView || view instanceof TextureView)
+                    && view.getWidth() > 0 && view.getHeight() > 0) return view;
+            if (view instanceof ViewGroup group) {
+                String name = view.getClass().getName();
+                boolean player = inPlayer || name.endsWith("YouTubePlayerViewNotForReflection")
+                        || name.endsWith("player.ui.PlayerView");
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View video = findVideo(group.getChildAt(i), player);
+                    if (video != null) return video;
+                }
+            }
+            return null;
+        }
+
+        private static Rect cameraClip(Rect camera, Rect visible, int screenWidth,
+                                       int x, int width, int height, Rect original) {
+            if (!Rect.intersects(camera, visible)) return null;
+            Rect clip = new Rect(0, 0, width, height);
+            if (original != null && !clip.intersect(original)) return null;
+            if (camera.left == 0) {
+                clip.left = Math.max(clip.left, camera.right - x);
+            } else if (camera.right == screenWidth) {
+                clip.right = Math.min(clip.right, camera.left - x);
+            } else {
+                return null;
+            }
+            return clip.isEmpty() ? null : clip;
+        }
+
+        private void restoreClip() {
+            if (appliedClip != null && surface != null && appliedClip.equals(surface.getClipBounds())) {
+                surface.setClipBounds(originalClip);
+            }
+            appliedClip = null;
+        }
+
+        private void releaseSurface() {
+            restoreClip();
+            surface = null;
+            originalClip = null;
         }
 
         private boolean isTabletopPlayer() {
