@@ -16,7 +16,6 @@ import android.app.Activity;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ShapeDrawable;
-import android.graphics.drawable.shapes.RoundRectShape;
 import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.TextUtils;
@@ -26,6 +25,7 @@ import android.view.Gravity;
 import android.view.Menu;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -49,6 +49,7 @@ import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.theme.ThemeUtils;
+import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.shared.ui.Dim;
 import app.morphe.extension.youtube.patches.utils.SearchDialog;
 import app.morphe.extension.youtube.patches.utils.SearchResultsSheet;
@@ -154,7 +155,7 @@ public final class ChannelSearchPatch {
      * What the results list, which the user picks above them.
      */
     private enum ResultMode {
-        VIDEOS("morphe_channel_search_videos"),
+        VIDEOS("morphe_videos"),
         POSTS("morphe_channel_search_posts");
 
         /**
@@ -306,7 +307,7 @@ public final class ChannelSearchPatch {
                 Logger.printException(() -> "updateChannelSearchButton drawable not found");
                 return;
             }
-            searchIcon.setTint(ThemeUtils.getAppForegroundColor());
+            searchIcon.mutate().setTint(ThemeUtils.getAppForegroundColor());
             icon.setImageDrawable(searchIcon);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             channelButton.addView(icon, new FrameLayout.LayoutParams(Dim.dp24, Dim.dp24, Gravity.CENTER));
@@ -692,42 +693,20 @@ public final class ChannelSearchPatch {
         sortBarLayout.setGravity(Gravity.CENTER_VERTICAL);
         sortBarLayout.setPadding(Dim.dp16, Dim.dp4, Dim.dp16, Dim.dp8);
 
-        final int fgColor = ThemeUtils.getAppForegroundColor();
-        final int buttonBgColor = (fgColor & 0x00FFFFFF) | 0x1A000000;
-
-        List<TextView> modeChips = new ArrayList<>();
+        List<Button> modeChips = new ArrayList<>();
         for (ResultMode mode : ResultMode.values()) {
-            TextView chip = new TextView(activity);
-            chip.setText(mode.getModeName());
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            chip.setSingleLine();
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(Dim.dp12, Dim.dp6, Dim.dp12, Dim.dp6);
-            chip.setTag(mode);
-            chip.setOnClickListener(view -> {
+            Button chip = CustomDialog.createButton(activity, mode.getModeName(), () -> {
                 controller.setResultMode(mode);
-                styleModeChips(modeChips, controller.resultMode, fgColor, buttonBgColor);
+                styleModeChips(modeChips, controller.resultMode);
             });
-            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            chipParams.setMarginEnd(Dim.dp8);
-            sortBarLayout.addView(chip, chipParams);
+            chip.setTag(mode);
+            sortBarLayout.addView(chip);
+            ((LinearLayout.LayoutParams) chip.getLayoutParams()).setMarginEnd(Dim.dp8);
             modeChips.add(chip);
         }
-        styleModeChips(modeChips, controller.resultMode, fgColor, buttonBgColor);
+        styleModeChips(modeChips, controller.resultMode);
 
-        TextView sortButton = new TextView(activity);
-        sortButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        sortButton.setSingleLine();
-        sortButton.setGravity(Gravity.CENTER);
-        sortButton.setPadding(Dim.dp12, Dim.dp6, Dim.dp12, Dim.dp6);
-        sortButton.setTextColor(fgColor);
-
-        ShapeDrawable background = new ShapeDrawable(new RoundRectShape(
-                Dim.roundedCorners(16), null, null));
-        background.getPaint().setColor(buttonBgColor);
-        sortButton.setBackground(background);
-        sortButton.setOnClickListener(view -> controller.showSortMenu());
+        Button sortButton = CustomDialog.createButton(activity, "", controller::showSortMenu);
         sortBarLayout.addView(sortButton);
         controller.sortButton = sortButton;
         controller.updateSortButtonText();
@@ -739,20 +718,10 @@ public final class ChannelSearchPatch {
         return sortBarLayout;
     }
 
-    /**
-     * The picked mode is filled with the text color, as the chips of YouTube are.
-     */
-    private static void styleModeChips(List<TextView> chips, ResultMode selected,
-                                       int fgColor, int buttonBgColor) {
-        final int bgColor = ThemeUtils.getDialogBackgroundColor();
-        for (TextView chip : chips) {
+    private static void styleModeChips(List<Button> chips, ResultMode selected) {
+        for (Button chip : chips) {
             final boolean isSelected = chip.getTag() == selected;
-            ShapeDrawable background = new ShapeDrawable(new RoundRectShape(
-                    Dim.roundedCorners(16), null, null));
-            background.getPaint().setColor(isSelected ? fgColor : buttonBgColor);
-            chip.setBackground(background);
-            chip.setTextColor(isSelected ? bgColor : fgColor);
-            chip.setTypeface(isSelected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            CustomDialog.setButtonColors(chip, isSelected);
             chip.setSelected(isSelected);
         }
     }
@@ -800,9 +769,7 @@ public final class ChannelSearchPatch {
                 badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
                 badge.setTypeface(Typeface.DEFAULT_BOLD);
                 badge.setPadding(Dim.dp6, Dim.dp1, Dim.dp6, Dim.dp1);
-                ShapeDrawable badgeBackground = new ShapeDrawable(new RoundRectShape(
-                        Dim.roundedCorners(4), null, null));
-                badgeBackground.getPaint().setColor(0xA6000000);
+                ShapeDrawable badgeBackground = CustomDialog.createRoundedBackground(4, 0xA6000000);
                 badge.setBackground(badgeBackground);
                 FrameLayout.LayoutParams badgeParams = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,

@@ -45,7 +45,6 @@ public class LyricsTargetLanguagePreference extends Preference {
 
     private static final String KEY_TRANSLATION_LANGUAGE = "morphe_music_lyrics_translation_language";
     private static final String KEY_ROMANIZE_LANGUAGE = "morphe_music_lyrics_romanize_language";
-    private static final String KEY_RUBY_LANGUAGE = "morphe_music_lyrics_ruby_language";
 
     private static final String SYRIAC = "SYC";
     private static final String DEFAULT = "DEFAULT";
@@ -163,7 +162,7 @@ public class LyricsTargetLanguagePreference extends Preference {
         final String title = str(ruby
                 ? "morphe_music_lyrics_ruby_language_title"
                 : translation
-                  ? "morphe_music_lyrics_translation_language_title"
+                  ? "morphe_translation_language_title"
                   : "morphe_music_lyrics_romanize_language_title");
         final boolean offersRuby = !translation && !ruby;
         final String selected = setting.get();

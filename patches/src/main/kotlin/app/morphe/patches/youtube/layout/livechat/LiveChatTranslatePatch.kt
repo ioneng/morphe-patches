@@ -1,6 +1,7 @@
 /*
  * Copyright 2026 Morphe.
  * https://github.com/MorpheApp/morphe-patches/pull/4222
+ * https://github.com/MorpheApp/morphe-patches/pull/6375
  *
  * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
  */
@@ -19,6 +20,8 @@ import app.morphe.patches.shared.misc.settings.preference.TextPreference
 import app.morphe.patches.shared.misc.textcomponent.hookLithoSpannableString
 import app.morphe.patches.shared.misc.textcomponent.lithoSpannableStringPatch
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
+import app.morphe.patches.youtube.misc.litho.rendernext.hookRenderNextSpannableString
+import app.morphe.patches.youtube.misc.litho.rendernext.renderNextHookPatch
 import app.morphe.patches.youtube.misc.settings.PreferenceScreen
 import app.morphe.patches.youtube.misc.settings.settingsPatch
 import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
@@ -40,10 +43,11 @@ val liveChatTranslatePatch = patch(
         lithoSpannableStringPatch,
         // Shows the translation in the chat rows that are already on screen.
         lithoRelayoutPatch,
+        renderNextHookPatch,
     )
 
     execute {
-        PreferenceScreen.PLAYER.addPreferences(
+        PreferenceScreen.COMMENTS.addPreferences(
             PreferenceScreenPreference(
                 key = "morphe_live_chat_translate_screen",
                 sorting = PreferenceScreenPreference.Sorting.UNSORTED,
@@ -51,6 +55,7 @@ val liveChatTranslatePatch = patch(
                     SwitchPreference("morphe_live_chat_translate", summary = true),
                     ListPreference(
                         "morphe_live_chat_translate_language",
+                        titleKey = "morphe_translation_language_title",
                         entriesKey = "morphe_post_translate_language_entries",
                         entryValuesKey = "morphe_post_translate_language_entry_values",
                     ),
@@ -80,5 +85,7 @@ val liveChatTranslatePatch = patch(
 
         // Chat rows are Litho texts, which are replaced when created and when reused.
         hookLithoSpannableString(EXTENSION_CLASS)
+        // The chat rows can also be RenderNext texts.
+        hookRenderNextSpannableString(EXTENSION_CLASS)
     }
 }

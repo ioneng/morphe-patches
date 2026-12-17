@@ -11,6 +11,7 @@
 package app.morphe.extension.youtube.patches.components;
 
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.patches.ElementHostsPatch;
 import app.morphe.extension.shared.patches.components.BufferAsciiStrings;
 import app.morphe.extension.shared.patches.components.ByteArrayFilterGroup;
 import app.morphe.extension.shared.patches.components.ByteArrayFilterGroupList;
@@ -37,6 +38,7 @@ public final class DescriptionComponentsFilter extends Filter {
     private final ByteArrayFilterGroupList featuredSectionGroupList = new ByteArrayFilterGroupList();
     private final StringFilterGroup hashtagSection;
     private final ByteArrayFilterGroupList hashtagSectionGroupList = new ByteArrayFilterGroupList();
+    private final StringFilterGroup infoCardsSection;
     private final StringFilterGroup linksSection;
     private final StringFilterGroup macroMarkersCarousel;
     private final ByteArrayFilterGroupList macroMarkersCarouselGroupList = new ByteArrayFilterGroupList();
@@ -53,6 +55,23 @@ public final class DescriptionComponentsFilter extends Filter {
                 "cell_expandable_metadata.e"
         );
 
+        // 'Ask Gemini' Play Store promo button inside the Ask about this video panel (chat_footer).
+        // Only match button paths so the chat_footer root (which holds the text input) is kept.
+        askGeminiButton = new StringFilterGroup(
+                null,
+                "chat_footer.e"
+        );
+        askGeminiButtonBuffer = new ByteArrayFilterGroup(
+                Settings.HIDE_ASK_GEMINI_BUTTON,
+                "com.google.android.apps.bard"
+        );
+
+        final StringFilterGroup askSection = new StringFilterGroup(
+                Settings.HIDE_ASK_SECTION,
+                "input_composer_button.e",
+                "youchat_entrypoint.e"
+        );
+
         attributesSection = new StringFilterGroup(
                 null,
                 "card.e"
@@ -67,23 +86,6 @@ public final class DescriptionComponentsFilter extends Filter {
         podcastSectionBuffer = new ByteArrayFilterGroup(
                 null,
                 "podcast_hero_card"
-        );
-
-        final StringFilterGroup askSection = new StringFilterGroup(
-                Settings.HIDE_ASK_SECTION,
-                "input_composer_button.e",
-                "youchat_entrypoint.e"
-        );
-
-        // 'Ask Gemini' Play Store promo button inside the Ask about this video panel (chat_footer).
-        // Only match button paths so the chat_footer root (which holds the text input) is kept.
-        askGeminiButton = new StringFilterGroup(
-                null,
-                "chat_footer.e"
-        );
-        askGeminiButtonBuffer = new ByteArrayFilterGroup(
-                Settings.HIDE_ASK_GEMINI_BUTTON,
-                "com.google.android.apps.bard"
         );
 
         final StringFilterGroup correctionsSection = new StringFilterGroup(
@@ -153,8 +155,8 @@ public final class DescriptionComponentsFilter extends Filter {
                 "hype_points_factoid"
         );
 
-        final StringFilterGroup infoCardsSection = new StringFilterGroup(
-                Settings.HIDE_INFO_CARDS_SECTION,
+        infoCardsSection = new StringFilterGroup(
+                null,
                 INFOCARDS_SECTION_PATH
         );
 
@@ -174,6 +176,10 @@ public final class DescriptionComponentsFilter extends Filter {
         );
 
         macroMarkersCarouselGroupList.addAll(
+                new ByteArrayFilterGroup(
+                        Settings.HIDE_AUTO_GENERATED_CHAPTERS,
+                        "auto-chapters"
+                ),
                 new ByteArrayFilterGroup(
                         Settings.HIDE_CHAPTERS_SECTION,
                         "chapters_horizontal_shelf",
@@ -213,14 +219,14 @@ public final class DescriptionComponentsFilter extends Filter {
                 "cell_video_attribute.e"
         );
 
-        final StringFilterGroup transcriptSection = new StringFilterGroup(
-                Settings.HIDE_TRANSCRIPT_SECTION,
-                "transcript_section"
-        );
-
         subscribeButton = new StringFilterGroup(
                 Settings.HIDE_SUBSCRIBE_BUTTON,
                 "subscribe_button"
+        );
+
+        final StringFilterGroup transcriptSection = new StringFilterGroup(
+                Settings.HIDE_TRANSCRIPT_SECTION,
+                "transcript_section"
         );
 
         videoDetails = new StringFilterGroup(
@@ -235,9 +241,9 @@ public final class DescriptionComponentsFilter extends Filter {
 
         addPathCallbacks(
                 aiGeneratedVideoSummarySection,
-                attributesSection,
                 askGeminiButton,
                 askSection,
+                attributesSection,
                 correctionsSection,
                 courseProgressSection,
                 featuredSection,
@@ -292,6 +298,21 @@ public final class DescriptionComponentsFilter extends Filter {
 
         if (matchedGroup == hashtagSection) {
             return hashtagSectionGroupList.check(buffer).isFiltered();
+        }
+
+        if (matchedGroup == infoCardsSection) {
+            if (Settings.HIDE_INFO_CARDS_SECTION.get()) {
+                return true;
+            }
+            if (ElementHostsPatch.isRenderNextContext(contextInterface)) {
+                return Settings.HIDE_SUBSCRIBE_BUTTON.get()
+                        || Settings.HIDE_CHANNEL_LINKS_SECTION.get()
+                        || Settings.HIDE_FEATURED_CHANNELS_SECTION.get()
+                        || Settings.HIDE_FEATURED_LINKS_SECTION.get()
+                        || Settings.HIDE_FEATURED_PLAYLISTS_SECTION.get()
+                        || Settings.HIDE_FEATURED_VIDEOS_SECTION.get();
+            }
+            return false;
         }
 
         if (matchedGroup == linksSection) {

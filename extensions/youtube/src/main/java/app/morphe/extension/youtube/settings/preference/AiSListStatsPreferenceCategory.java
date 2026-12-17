@@ -9,38 +9,27 @@ package app.morphe.extension.youtube.settings.preference;
 
 import static app.morphe.extension.shared.StringRef.str;
 
-import android.app.Dialog;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.preference.Preference;
-import android.preference.PreferenceCategory;
-import android.preference.PreferenceManager;
 import android.util.AttributeSet;
-import android.util.Pair;
-import android.widget.LinearLayout;
 
-import java.text.NumberFormat;
 import java.util.List;
 import java.util.Set;
 
-import app.morphe.extension.shared.Logger;
-import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.patches.components.BufferPhraseFilter.Source;
-import app.morphe.extension.shared.settings.Setting;
 import app.morphe.extension.shared.settings.preference.BulletPointPreference;
-import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.youtube.patches.components.AiSListFilter;
 import app.morphe.extension.youtube.settings.Settings;
 
 /**
  * Populated at runtime with four rows:
- *   • videos hidden in the last 24 hours (total + per-source breakdown; tap resets the 24h tracker)
- *   • videos hidden all time (total + per-source breakdown; tap resets counters and 24h tracker)
- *   • blocklist channels loaded
- *   • warnlist channels loaded
+ *   - videos hidden in the last 24 hours (total + per-source breakdown; tap resets the 24h tracker)
+ *   - videos hidden all time (total + per-source breakdown; tap resets counters and 24h tracker)
+ *   - blocklist channels loaded
+ *   - warnlist channels loaded
  */
 @SuppressWarnings({"deprecation", "unused"})
-public class AiSListStatsPreferenceCategory extends PreferenceCategory {
+public class AiSListStatsPreferenceCategory extends HideStatsPreferenceCategory {
 
     private static final Set<String> REFRESH_KEYS = Set.of(
             Settings.AISLIST_HIDE_COUNT_HOME.key,
@@ -53,15 +42,6 @@ public class AiSListStatsPreferenceCategory extends PreferenceCategory {
             Settings.HIDE_AISLIST_WARNLIST_HOME.key,
             Settings.HIDE_AISLIST_WARNLIST_SEARCH.key
     );
-
-    private final SharedPreferences.OnSharedPreferenceChangeListener listener =
-            (prefs, key) -> {
-                if (REFRESH_KEYS.contains(key)) {
-                    Utils.runOnMainThread(this::refresh);
-                }
-            };
-
-    private final NumberFormat nf = NumberFormat.getInstance(Settings.MORPHE_LANGUAGE.get().getLocale());
 
     static {
         // Fix bad imported data
@@ -88,25 +68,12 @@ public class AiSListStatsPreferenceCategory extends PreferenceCategory {
     }
 
     @Override
-    protected void onAttachedToHierarchy(PreferenceManager preferenceManager) {
-        super.onAttachedToHierarchy(preferenceManager);
-        buildRows();
-        Setting.preferences.preferences.registerOnSharedPreferenceChangeListener(listener);
+    protected Set<String> refreshKeys() {
+        return REFRESH_KEYS;
     }
 
     @Override
-    protected void onPrepareForRemoval() {
-        super.onPrepareForRemoval();
-        Setting.preferences.preferences.unregisterOnSharedPreferenceChangeListener(listener);
-    }
-
-    private void refresh() {
-        Logger.printDebug(() -> "refresh");
-        removeAll();
-        buildRows();
-    }
-
-    private void buildRows() {
+    protected void buildRows() {
         Context context = getContext();
 
         final String homeCount24h = nf.format(AiSListFilter.hidesInLast24Hours(Source.HOME));
@@ -175,22 +142,6 @@ public class AiSListStatsPreferenceCategory extends PreferenceCategory {
             return str("morphe_hide_aislist_stats_channels_loading_summary");
         }
         return str("morphe_hide_aislist_stats_channels_disabled_summary");
-    }
-
-    private void showResetDialog(String title, Runnable onConfirm) {
-        Pair<Dialog, LinearLayout> dialogPair = CustomDialog.create(
-                getContext(),
-                title,
-                null,
-                null,
-                null,
-                onConfirm,
-                () -> {},
-                null,
-                null,
-                true
-        );
-        dialogPair.first.show();
     }
 
     private static int countHandles(String raw) {

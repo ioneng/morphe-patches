@@ -43,12 +43,12 @@ import java.util.concurrent.TimeoutException;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.patches.TextComponentPatch;
 import app.morphe.extension.shared.requests.NetworkReconnect;
 import app.morphe.extension.shared.returnyoutubedislike.requests.RYDVoteData;
 import app.morphe.extension.shared.returnyoutubedislike.requests.ReturnYouTubeDislikeAPI;
 import app.morphe.extension.shared.settings.SharedYouTubeSettings;
 import app.morphe.extension.shared.theme.ThemeColorPatch;
-import app.morphe.extension.shared.theme.ThemeUtils;
 
 /**
  * Handles fetching and creation/replacing of RYD dislike text spans.
@@ -120,6 +120,12 @@ public class ReturnYouTubeDislike {
      */
     @GuardedBy("ReturnYouTubeDislike.class")
     private static NumberFormat dislikePercentageFormatter;
+
+    /**
+     * For formatting dislikes as a full count.
+     */
+    @GuardedBy("ReturnYouTubeDislike.class")
+    private static NumberFormat fullCountFormatter;
 
     private final String videoId;
 
@@ -265,24 +271,6 @@ public class ReturnYouTubeDislike {
         return newSpanUsingStylingOfAnotherSpan(oldSpannable, oldLikes);
     }
 
-    private static SpannableString setSpanForegroundColor(SpannableString span) {
-        if (ThemeColorPatch.isPatchIncluded()) {
-            // Remove any existing colors
-            ForegroundColorSpan[] existing = span.getSpans(0, span.length(), ForegroundColorSpan.class);
-            for (ForegroundColorSpan fcs : existing) {
-                span.removeSpan(fcs);
-            }
-
-            span.setSpan(
-                    new ForegroundColorSpan(ThemeUtils.getAppForegroundColor()),
-                    0,
-                    span.length(),
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            );
-        }
-        return span;
-    }
-
     private static boolean spansHaveEqualTextAndColor(Spanned one, Spanned two) {
         if (!one.toString().equals(two.toString())) {
             return false;
@@ -303,7 +291,7 @@ public class ReturnYouTubeDislike {
 
     protected static SpannableString newSpanUsingStylingOfAnotherSpan(Spanned sourceStyle, CharSequence newSpanText) {
         if (sourceStyle == newSpanText && sourceStyle instanceof SpannableString spannable) {
-            return setSpanForegroundColor(spannable);
+            return TextComponentPatch.setSpanForegroundColor(spannable);
         }
 
         SpannableString destination = new SpannableString(newSpanText);
@@ -313,9 +301,18 @@ public class ReturnYouTubeDislike {
         }
 
         // Apply theme color.
-        setSpanForegroundColor(destination);
+        TextComponentPatch.setSpanForegroundColor(destination);
 
         return destination;
+    }
+
+    private static void useEnglishDigits(NumberFormat formatter, Locale locale) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                && formatter instanceof DecimalFormat decimalFormatter) {
+            DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(locale);
+            symbols.setDigitStrings(DecimalFormatSymbols.getInstance(Locale.ENGLISH).getDigitStrings());
+            decimalFormatter.setDecimalFormatSymbols(symbols);
+        }
     }
 
     protected static String formatDislikeCount(long dislikeCount) {
@@ -323,12 +320,7 @@ public class ReturnYouTubeDislike {
             if (dislikeCountFormatter == null) {
                 Locale locale = Locale.getDefault();
                 dislikeCountFormatter = CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT);
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(locale);
-                    symbols.setDigitStrings(DecimalFormatSymbols.getInstance(Locale.ENGLISH).getDigitStrings());
-                    dislikeCountFormatter.setDecimalFormatSymbols(symbols);
-                }
+                useEnglishDigits(dislikeCountFormatter, locale);
             }
 
             return dislikeCountFormatter.format(dislikeCount);
@@ -376,13 +368,7 @@ public class ReturnYouTubeDislike {
             if (dislikePercentageFormatter == null) {
                 Locale locale = Locale.getDefault();
                 dislikePercentageFormatter = NumberFormat.getPercentInstance(locale);
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                        && dislikePercentageFormatter instanceof DecimalFormat decimalFormatter) {
-                    DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(locale);
-                    symbols.setDigitStrings(DecimalFormatSymbols.getInstance(Locale.ENGLISH).getDigitStrings());
-                    decimalFormatter.setDecimalFormatSymbols(symbols);
-                }
+                useEnglishDigits(dislikePercentageFormatter, locale);
             }
 
             if (dislikePercentage >= 0.01) {
@@ -450,6 +436,33 @@ public class ReturnYouTubeDislike {
         return SharedYouTubeSettings.RYD_DISLIKE_PERCENTAGE.get()
                 ? formatDislikePercentage(voteData.getDislikePercentage())
                 : formatDislikeCount(voteData.getDislikeCount());
+    }
+
+    /**
+     * @return The full dislike count with grouping (such as 12,345), or the percentage if dislikes
+     *         are shown as a percentage. Null if the fetch has not completed, or it failed.
+     */
+    @Nullable
+    public String getFormattedDislikesFullCount() {
+        RYDVoteData voteData = getCompletedVoteData();
+        if (voteData == null) {
+            return null;
+        }
+        return SharedYouTubeSettings.RYD_DISLIKE_PERCENTAGE.get()
+                ? formatDislikePercentage(voteData.getDislikePercentage())
+                : formatFullCount(voteData.getDislikeCount());
+    }
+
+    private static String formatFullCount(long count) {
+        synchronized (ReturnYouTubeDislike.class) {
+            if (fullCountFormatter == null) {
+                Locale locale = Locale.getDefault();
+                fullCountFormatter = NumberFormat.getIntegerInstance(locale);
+                useEnglishDigits(fullCountFormatter, locale);
+            }
+
+            return fullCountFormatter.format(count);
+        }
     }
 
     /**

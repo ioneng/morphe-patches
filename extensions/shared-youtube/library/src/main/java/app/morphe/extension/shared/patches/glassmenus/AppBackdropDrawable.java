@@ -8,23 +8,16 @@
 package app.morphe.extension.shared.patches.glassmenus;
 
 import android.app.Activity;
-import android.content.Context;
-import android.content.ContextWrapper;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter;
-import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RecordingCanvas;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.Shader;
-import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.SystemClock;
-import android.view.SurfaceView;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 
@@ -32,18 +25,19 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 
+import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.theme.ThemeUtils;
+import app.morphe.extension.shared.ui.TranslucentDrawable;
+import app.morphe.extension.shared.ui.glass.GlassBackdrop;
 
 /**
  * The window of the activity behind a menu, blurred by the menu itself, for while the system does not blur behind
  * the window of the menu, such as with the battery saver on. The views are recorded into a blurred render node each
  * time the menu or the activity is drawn. The node only refers to the drawings of the views, so it is fast.
  * Videos and other windows are not part of it.
- * <p>
- * Android 14 and later only: on Android 12 and 13 a blur render effect that is redrawn can crash the app.
  */
 @RequiresApi(Build.VERSION_CODES.S)
-final class AppBackdropDrawable extends Drawable {
+final class AppBackdropDrawable extends TranslucentDrawable {
 
     /**
      * How long the window dimming takes to fade in.
@@ -51,6 +45,7 @@ final class AppBackdropDrawable extends Drawable {
     private static final long DIM_FADE_MS = 200;
 
     private final View menu;
+    private final float blurRadius;
     private final RenderNode node = new RenderNode("GlassMenuBackdrop");
     private final ViewTreeObserver.OnDrawListener appDrawListener;
     private final int[] location = new int[2];
@@ -64,11 +59,17 @@ final class AppBackdropDrawable extends Drawable {
     private View app;
     private long shownTime;
 
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     AppBackdropDrawable(View menu, float blurRadius) {
         this.menu = menu;
-        node.setRenderEffect(RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP));
+        this.blurRadius = blurRadius;
+        setRenderEffect();
         appDrawListener = menu::postInvalidateOnAnimation;
+    }
+
+    private void setRenderEffect() {
+        if (blurRadius > 0) {
+            node.setRenderEffect(RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP));
+        }
     }
 
     /**
@@ -99,16 +100,12 @@ final class AppBackdropDrawable extends Drawable {
 
     @Nullable
     private static View windowBehind(View menu) {
-        Context context = menu.getContext();
-        while (context instanceof ContextWrapper wrapper) {
-            if (context instanceof Activity activity) {
-                View decor = activity.getWindow().peekDecorView();
-                // A menu in the window of the activity would draw itself into its own background.
-                return decor != menu.getRootView() ? decor : null;
-            }
-            context = wrapper.getBaseContext();
-        }
-        return null;
+        Activity activity = Utils.findActivity(menu.getContext());
+        if (activity == null) return null;
+
+        View decor = activity.getWindow().peekDecorView();
+        // A menu in the window of the activity would draw itself into its own background.
+        return decor != menu.getRootView() ? decor : null;
     }
 
     /**
@@ -136,10 +133,11 @@ final class AppBackdropDrawable extends Drawable {
             recording.drawColor(ThemeUtils.getAppBackgroundColor());
             recording.translate(appLocation[0] - drawnLocation[0] - bounds.left,
                     appLocation[1] - drawnLocation[1] - bounds.top);
-            drawWithoutVideos(recording, app);
+            GlassBackdrop.drawWithoutSurfaceViews(recording, app);
         } finally {
             node.endRecording();
         }
+        if (GlassBackdrop.RENEW_BLUR_AFTER_RECORDING) setRenderEffect();
 
         final int saveCount = canvas.save();
         canvas.clipRect(bounds);
@@ -147,44 +145,6 @@ final class AppBackdropDrawable extends Drawable {
         // The system blur includes the dim behind the window.
         canvas.drawColor(Color.argb(windowDimAmount(), 0f, 0f, 0f));
         canvas.restoreToCount(saveCount);
-    }
-
-    /**
-     * Draws a view without the {@link SurfaceView}s in it. A surface view moves its surface to where it is drawn,
-     * so the video would be moved if it was also drawn here.
-     */
-    private static void drawWithoutVideos(Canvas canvas, View view) {
-        if (!(view instanceof ViewGroup group) || !holdsVideo(group)) {
-            view.draw(canvas);
-            return;
-        }
-
-        Drawable background = group.getBackground();
-        if (background != null) background.draw(canvas);
-        canvas.translate(-group.getScrollX(), -group.getScrollY());
-        for (int i = 0, count = group.getChildCount(); i < count; i++) {
-            View child = group.getChildAt(i);
-            final float alpha = child.getAlpha();
-            if (child instanceof SurfaceView || child.getVisibility() != View.VISIBLE || alpha == 0) continue;
-
-            final int saveCount = canvas.save();
-            canvas.translate(child.getLeft(), child.getTop());
-            canvas.concat(child.getMatrix());
-            if (group.getClipChildren()) canvas.clipRect(0, 0, child.getWidth(), child.getHeight());
-            if (alpha < 1) canvas.saveLayerAlpha(null, Math.round(255 * alpha));
-            drawWithoutVideos(canvas, child);
-            canvas.restoreToCount(saveCount);
-        }
-    }
-
-    private static boolean holdsVideo(ViewGroup group) {
-        for (int i = 0, count = group.getChildCount(); i < count; i++) {
-            View child = group.getChildAt(i);
-            if (child instanceof SurfaceView || (child instanceof ViewGroup childGroup && holdsVideo(childGroup))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private float windowDimAmount() {
@@ -195,19 +155,5 @@ final class AppBackdropDrawable extends Drawable {
         final float fade = Math.min(1, (SystemClock.uptimeMillis() - shownTime) / (float) DIM_FADE_MS);
         if (fade < 1) menu.postInvalidateOnAnimation();
         return params.dimAmount * fade;
-    }
-
-    @Override
-    public void setAlpha(int alpha) {
-    }
-
-    @Override
-    public void setColorFilter(@Nullable ColorFilter colorFilter) {
-    }
-
-    @Deprecated
-    @Override
-    public int getOpacity() {
-        return PixelFormat.TRANSLUCENT;
     }
 }

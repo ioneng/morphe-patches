@@ -7,7 +7,6 @@
 
 package app.morphe.extension.music.patches.scrobbling;
 
-import android.graphics.Bitmap;
 import android.media.MediaMetadata;
 import android.media.session.PlaybackState;
 import android.os.Handler;
@@ -22,6 +21,7 @@ import java.util.concurrent.Executors;
 import app.morphe.extension.music.patches.scrobbling.lastfm.LastFM;
 import app.morphe.extension.music.patches.scrobbling.listenbrainz.ListenBrainz;
 import app.morphe.extension.music.settings.Settings;
+import app.morphe.extension.music.shared.TrackMetadataCleanup;
 import app.morphe.extension.music.shared.VideoInformation;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
@@ -52,13 +52,9 @@ public class ScrobbleManager {
     private String currentAlbum;
     private String currentSongId;
     private int currentDurationSeconds;
-    private Bitmap currentArtwork;
 
     public String getCurrentTitle() { return currentTitle; }
     public String getCurrentArtist() { return currentArtist; }
-    public String getCurrentAlbum() { return currentAlbum; }
-    public int getCurrentDurationSeconds() { return currentDurationSeconds; }
-    public Bitmap getCurrentArtwork() { return currentArtwork; }
 
     private long songStartedAtSeconds;
     private boolean songStarted;
@@ -97,33 +93,27 @@ public class ScrobbleManager {
         if (title == null) return null;
         String clean = title;
         if (Settings.SCROBBLING_METADATA_CLEANUP.get()) {
-            clean = clean.replaceAll("(?i)\\s*[（(\\[](official\\s+)?(video|audio|music\\s+video|lyric\\s+video|visualizer)[）)\\]]", "");
-            clean = clean.replaceAll("(?i)\\s*[（(\\[](\\d{4}\\s+)?remaster(ed)?(\\s+\\d{4})?[）)\\]]", "");
-            clean = clean.replaceAll("(?i)\\s*[（(\\[]live(\\s+at\\s+.*|\\s+\\d{4})?[）)\\]]", "");
-            clean = clean.replaceAll("(?i)\\s*[（(\\[](mono|stereo|hq|hd)[）)\\]]", "");
-            clean = applyCustomRegex(clean);
+            clean = applyCustomRegex(TrackMetadataCleanup.removeTitleClutter(clean));
         }
-        return clean.replaceAll("\\s+", " ").trim();
+        return TrackMetadataCleanup.normalizeWhitespace(clean);
     }
 
     private String cleanArtist(String artist) {
         if (artist == null) return null;
         String clean = artist;
         if (Settings.SCROBBLING_METADATA_CLEANUP.get()) {
-            clean = clean.replaceAll("(?i)\\s*-\\s*topic$", "");
-            clean = applyCustomRegex(clean);
+            clean = applyCustomRegex(TrackMetadataCleanup.removeArtistClutter(clean));
         }
-        return clean.replaceAll("\\s+", " ").trim();
+        return TrackMetadataCleanup.normalizeWhitespace(clean);
     }
 
     private String cleanAlbum(String album) {
         if (album == null) return null;
         String clean = album;
         if (Settings.SCROBBLING_METADATA_CLEANUP.get()) {
-            clean = clean.replaceAll("(?i)\\s*[（(\\[](\\d{4}\\s+)?remaster(ed)?(\\s+\\d{4})?[）)\\]]", "");
-            clean = applyCustomRegex(clean);
+            clean = applyCustomRegex(TrackMetadataCleanup.removeAlbumClutter(clean));
         }
-        return clean.replaceAll("\\s+", " ").trim();
+        return TrackMetadataCleanup.normalizeWhitespace(clean);
     }
 
     private Pair<String, String> resolveTitleAndArtist(String rawTitle, String rawArtist) {
@@ -174,8 +164,6 @@ public class ScrobbleManager {
             String title = resolved.first;
             String artist = resolved.second;
             final int duration = (int) (metadata.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000);
-            Bitmap artwork = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-            if (artwork == null) artwork = metadata.getBitmap(MediaMetadata.METADATA_KEY_ART);
             if (title == null || title.isBlank() || artist == null || artist.isBlank()) {
                 return;
             }
@@ -193,7 +181,6 @@ public class ScrobbleManager {
                 currentAlbum = album;
                 currentSongId = songId;
                 currentDurationSeconds = duration;
-                currentArtwork = artwork;
 
                 if (isPlayerPlaying) {
                     onSongStart();
