@@ -128,6 +128,7 @@ public final class HideStatusBarPatch {
         public void onActivityStarted(@NonNull Activity activity) {
             try {
                 if (windowPositionActivities.remove(activity)) {
+                    traceCutout(activity, "started", null);
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         watchWindowPosition(activity);
                     }
@@ -277,12 +278,61 @@ public final class HideStatusBarPatch {
         return original && edgeToEdge;
     }
 
+    @RequiresApi(30)
+    private static String describeCutout(WindowInsets insets) {
+        if (insets == null) return "unavailable";
+        DisplayCutout cutout = insets.getDisplayCutout();
+        return (cutout == null ? "none" : cutout.getBoundingRects().toString())
+                + "/" + insets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout());
+    }
+
+    // Observe startup without forcing Android to create the decor view early.
+    private static String traceCutout(Activity activity, String stage, String previous) {
+        if (!HIDE_STATUS_BAR_TABLETOP || !AVOID_CUTOUT
+                || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return previous;
+        StringBuilder trace = new StringBuilder("Cutout startup: ").append(stage);
+        try {
+            Display display = activity.getDisplay();
+            if (display != null) {
+                DisplayCutout cutout = display.getCutout();
+                trace.append(" display=").append(display.getDisplayId())
+                        .append(" rotation=").append(display.getRotation())
+                        .append(" physical=").append(cutout == null ? "none" : cutout.getBoundingRects());
+            } else {
+                trace.append(" display=unavailable");
+            }
+            View decor = activity.getWindow().peekDecorView();
+            if (decor != null) {
+                trace.append(" decor=").append(decor.getWidth()).append("x").append(decor.getHeight())
+                        .append(" attached=").append(decor.isAttachedToWindow())
+                        .append(" root=").append(describeCutout(decor.getRootWindowInsets()));
+            } else {
+                trace.append(" decor=unavailable");
+            }
+            trace.append(" multiWindow=").append(activity.isInMultiWindowMode())
+                    .append(" mode=").append(activity.getWindow().getAttributes().layoutInDisplayCutoutMode);
+            WindowMetrics current = activity.getWindowManager().getCurrentWindowMetrics();
+            WindowMetrics maximum = activity.getWindowManager().getMaximumWindowMetrics();
+            trace.append(" current=").append(current.getBounds())
+                    .append("/").append(describeCutout(current.getWindowInsets()))
+                    .append(" maximum=").append(maximum.getBounds())
+                    .append("/").append(describeCutout(maximum.getWindowInsets()))
+                    .append(" cached=").append(TabletopStatusBar.cameraBounds);
+        } catch (Exception ex) {
+            trace.append(" error=").append(ex);
+        }
+        String message = trace.toString();
+        if (!message.equals(previous)) Logger.printDebug(() -> message);
+        return message;
+    }
+
     /**
      * Injection point.
      * <p>
      * Called when the main activity is created.
      */
     public static void initialize(Activity activity) {
+        traceCutout(activity, "initialize", null);
         // The window position and the tabletop layout are watched once the activity is started,
         // see watchWindowPosition() and TabletopStatusBar.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || HIDE_STATUS_BAR_TABLETOP) {
@@ -483,6 +533,7 @@ public final class HideStatusBarPatch {
         private static int cameraWidth;
         private static int cameraHeight;
         private long lastSample;
+        private String previousCutoutTrace;
         private boolean wasTabletop;
 
         private static Rect rotateCamera(Rect source, int width, int height, int turns) {
@@ -531,6 +582,8 @@ public final class HideStatusBarPatch {
                 if (sample) {
                     lastSample = now;
                     wasTabletop = tabletop;
+                    previousCutoutTrace = traceCutout(activity,
+                            tabletop ? "tabletop" : "draw", previousCutoutTrace);
                     sampleCamera(tabletop);
                 }
                 if (!tabletop || projected == null) {
