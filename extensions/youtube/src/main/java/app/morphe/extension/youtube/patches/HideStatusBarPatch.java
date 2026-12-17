@@ -11,6 +11,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.app.Dialog;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.os.Build;
@@ -286,6 +287,51 @@ public final class HideStatusBarPatch {
                 + "/" + insets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout());
     }
 
+    // Compare framework defaults with per-display shapes without logging hardware identifiers.
+    private static String describeResources(Resources resources, String source) {
+        StringBuilder result = new StringBuilder("Cutout resources: ").append(source)
+                .append(" densityDpi=").append(resources.getDisplayMetrics().densityDpi);
+        for (String name : new String[] {
+                "config_mainBuiltInDisplayCutoutRectApproximation",
+                "config_mainBuiltInDisplayCutout",
+                "config_displayCutoutApproximationRectArray",
+                "config_displayCutoutPathArray",
+                "config_displayCutoutSideOverrideArray",
+                "config_displayUniqueIdArray"
+        }) {
+            result.append(" ").append(name).append("=");
+            try {
+                boolean array = name.endsWith("Array");
+                int id = resources.getIdentifier(name, array ? "array" : "string", "android");
+                if (id == 0) {
+                    result.append("missing");
+                } else if (name.equals("config_displayUniqueIdArray")) {
+                    result.append("count:").append(resources.getStringArray(id).length);
+                } else if (name.equals("config_displayCutoutSideOverrideArray")) {
+                    result.append(java.util.Arrays.toString(resources.getIntArray(id)));
+                } else if (array) {
+                    String[] values = resources.getStringArray(id);
+                    result.append("count:").append(values.length);
+                    for (int i = 0; i < values.length; i++) {
+                        result.append(" [").append(i).append("]=").append(shortPath(values[i]));
+                    }
+                } else {
+                    result.append(shortPath(resources.getString(id)));
+                }
+            } catch (RuntimeException ex) {
+                result.append(ex.getClass().getSimpleName());
+            }
+        }
+        return result.toString();
+    }
+
+    private static String shortPath(String value) {
+        if (value == null || value.trim().isEmpty()) return "empty";
+        String path = value.replace('\n', ' ').replace('\r', ' ').trim();
+        if (path.length() <= 320) return path;
+        return path.substring(0, 240) + "..." + path.substring(path.length() - 64);
+    }
+
     // Observe startup without forcing Android to create the decor view early.
     private static String traceCutout(Activity activity, String stage, String previous) {
         if (!HIDE_STATUS_BAR_TABLETOP || !AVOID_CUTOUT
@@ -322,7 +368,11 @@ public final class HideStatusBarPatch {
             trace.append(" error=").append(ex);
         }
         String message = trace.toString();
-        if (!message.equals(previous)) Logger.printDebug(() -> message);
+        if (!message.equals(previous)) {
+            Logger.printDebug(() -> message);
+            Logger.printDebug(() -> describeResources(activity.getResources(), stage + " activity"));
+            Logger.printDebug(() -> describeResources(Resources.getSystem(), stage + " system"));
+        }
         return message;
     }
 
