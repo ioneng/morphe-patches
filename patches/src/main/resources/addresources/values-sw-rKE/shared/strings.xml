@@ -39,6 +39,8 @@ Second \"item\" text"</string>
   <string name="morphe_settings_import_failure_parse">Uingizaji umeshindwa: %s</string>
   <string name="morphe_settings_navigate_up">Nenda juu</string>
   <string name="morphe_settings_search_hint">Tafuta mipangilio</string>
+  <!-- How many switches of a group are on, such as '2 of 5 on' -->
+  <string name="morphe_switches_dialog_summary">%1$s kati ya %2$s zimewashwa</string>
   <string name="morphe_settings_search_bar_hint">Tafuta %s</string>
   <string name="morphe_settings_search_idle_description">Tafuta mipangilio ya Morphe</string>
   <string name="morphe_settings_screen_info_title">Kuhusu</string>
@@ -175,7 +177,6 @@ Hautataarifiwa kuhusu matukio yoyote yasiyotarajiwa"</string>
   <string name="morphe_debug_logs_none_found">Hakuna kumbukumbu za debug zilizopatikana</string>
   <string name="morphe_debug_logs_copied_to_clipboard">Kumbukumbu za debug zimenakiliwa</string>
   <string name="morphe_debug_logs_failed_to_export">Imeshindwa kuhamisha kumbukumbu za debug: %s</string>
-  <string name="morphe_debug_logs_clear_toast">Kumbukumbu za debug zimefutwa</string>
   <string name="morphe_debug_feature_flags_manager_title">Meneja wa alama za vipengele</string>
   <string name="morphe_debug_feature_flags_manager_summary">Simamia alama za boolean za vipengele</string>
   <string name="morphe_debug_feature_flags_manager_search_hint">Tafuta bendera za vipengele…</string>
@@ -237,6 +238,12 @@ Tabia hiyo ilitoweka mapema katika utafutaji, hivyo inawezekana bendera zaidi ya
   <!-- Translations of this should not be longer than the original English text, otherwise the text can be clipped and not entirely shown. -->
   <string name="gms_core_toast_not_installed_message">MicroG haijasakinishwa. Isakinishe</string>
   <string name="gms_core_dialog_title">Hatua inahitajika</string>
+  <string name="gms_core_dialog_old_microg_title">MicroG mpya inahitajika</string>
+  <string name="gms_core_dialog_old_microg_message">"Programu hii sasa inahitaji MicroG mpya, na haifanyi kazi tena na MicroG ya zamani uliyosakinisha.
+
+MicroG ya zamani haiwezi kujisasisha kuwa mpya. Gusa ili kufungua tovuti, kisha pakua na usakinishe MicroG mpya.
+
+Usiondoe MicroG ya zamani kwanza, ili akaunti zako ziweze kunakiliwa kwenye MicroG mpya"</string>
   <string name="gms_core_dialog_outdated_message">"MicroG v%1$s yako imepitwa na wakati na inaweza kusababisha matatizo.
 
 Tafadhali sasisha MicroG hadi toleo jipya zaidi v%2$s"</string>
@@ -268,7 +275,7 @@ Ikiwa uboreshaji wa betri hautabadilishwa basi unaweza kupata:
 • Uchezaji wa nyuma unaweza usifanye kazi"</string>
   <string name="morphe_gms_core_remote_auth_title">Ingia kwenye programu za Google</string>
   <string name="morphe_gms_core_remote_auth_summary">Inaruhusu kuingia kwenye programu nyingine za Google kupitia MicroG</string>
-  <string name="morphe_gms_core_remote_auth_not_available">Inahitaji kusasisha hadi MicroG-RE ya hivi punde</string>
+  <string name="morphe_gms_core_remote_auth_not_available">Inahitaji kusasishwa kuwa MicroG ya hivi punde</string>
   <!-- misc.sharesheet.openSystemShareSheetPatch -->
   <string name="morphe_open_system_share_sheet_title">Fungua karatasi ya kushiriki ya mfumo</string>
   <string name="morphe_open_system_share_sheet_summary">Hufungua ukurasa wa kushiriki wa mfumo badala ya ule wa ndani ya programu wakati wa kushiriki maudhui</string>

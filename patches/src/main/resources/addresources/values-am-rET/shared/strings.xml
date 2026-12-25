@@ -39,6 +39,8 @@ Second \"item\" text"</string>
   <string name="morphe_settings_import_failure_parse">ማስገባት አልተሳካም: %s</string>
   <string name="morphe_settings_navigate_up">ወደ ላይ ተመለስ</string>
   <string name="morphe_settings_search_hint">ቅንብሮችን ፈልግ</string>
+  <!-- How many switches of a group are on, such as '2 of 5 on' -->
+  <string name="morphe_switches_dialog_summary">ከ%2$s ውስጥ %1$s በርተዋል</string>
   <string name="morphe_settings_search_bar_hint">%s ፈልግ</string>
   <string name="morphe_settings_search_idle_description">የMorphe ቅንብሮችን ፈልግ</string>
   <string name="morphe_settings_screen_info_title">ስለ እኛ</string>
@@ -175,7 +177,6 @@ Second \"item\" text"</string>
   <string name="morphe_debug_logs_none_found">ምንም የዲባግ ሎጎዎች አልተገኙም</string>
   <string name="morphe_debug_logs_copied_to_clipboard">የዲባግ ሎጎች ተገለበጡ</string>
   <string name="morphe_debug_logs_failed_to_export">የዲባግ ሎጎችን ወደ ውጭ ለመላክ አልተቻለም፦ %s</string>
-  <string name="morphe_debug_logs_clear_toast">የዲባግ ሎጎች ተሰርዘዋል</string>
   <string name="morphe_debug_feature_flags_manager_title">የባህሪ ምልክቶች ስራ አስኪያጅ</string>
   <string name="morphe_debug_feature_flags_manager_summary">የቡሊያን ባህሪ ምልክቶችን ያስተዳድሩ</string>
   <string name="morphe_debug_feature_flags_manager_search_hint">የባህሪ ምልክቶችን ይፈልጉ…</string>
@@ -237,6 +238,12 @@ Second \"item\" text"</string>
   <!-- Translations of this should not be longer than the original English text, otherwise the text can be clipped and not entirely shown. -->
   <string name="gms_core_toast_not_installed_message">MicroG አልተጫነም። ይጫኑት</string>
   <string name="gms_core_dialog_title">ድርጊት ያስፈልጋል</string>
+  <string name="gms_core_dialog_old_microg_title">አዲስ MicroG ያስፈልጋል</string>
+  <string name="gms_core_dialog_old_microg_message">"ይህ መተግበሪያ አሁን አዲሱን MicroG ይፈልጋል፣ እና ካጫኑት የድሮው MicroG ጋርこれაღመራ።
+
+የድሮው MicroG ወደ አዲሱ ሊዘመን አይችልም። ድረ-ገጹን ለመክፈት ይጫኑ፣ ከዚያ አዲሱን MicroG ያውርዱ እና ይጫኑ።
+
+የመለያዎችዎ መረጃ ወደ አዲሱ MicroG እንዲቀዳ የድሮውን MicroG አስቀድመው እንዳያጠፉት"</string>
   <string name="gms_core_dialog_outdated_message">"የእርስዎ MicroG v%1$s ጊዜው ያለፈበት ነው እና ችግሮችን ሊያስከትል ይችላል።
 
 እባክዎ MicroGን ወደ አዲሱ ስሪት v%2$s ያዘምኑ"</string>
@@ -268,7 +275,7 @@ Second \"item\" text"</string>
 • የጀርባ መልሶ ማጫወት ላይሰራ ይችላል"</string>
   <string name="morphe_gms_core_remote_auth_title">ወደ Google መተግበሪያዎች ይግቡ</string>
   <string name="morphe_gms_core_remote_auth_summary">በMicroG በኩል ወደ ሌሎች የGoogle መተግበሪያዎች ለመግባት ያስችላል</string>
-  <string name="morphe_gms_core_remote_auth_not_available">ወደ አዲሱ MicroG-RE ማዘመን ያስፈልጋል</string>
+  <string name="morphe_gms_core_remote_auth_not_available">ወደ የቅርብ ጊዜው MicroG ማዘመን ያስፈልጋል</string>
   <!-- misc.sharesheet.openSystemShareSheetPatch -->
   <string name="morphe_open_system_share_sheet_title">የስርዓቱን የမျှራ ሉህ ክፈት</string>
   <string name="morphe_open_system_share_sheet_summary">ይዘቶችን ሲያጋሩ ከመተግበሪያው ውስጠኛ ማጋሪያ ይልቅ በምትኩ የሲስተም ማጋሪያ ገጹን ይከፍታል</string>

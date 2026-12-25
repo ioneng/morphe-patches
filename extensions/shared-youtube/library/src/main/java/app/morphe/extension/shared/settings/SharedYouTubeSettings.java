@@ -13,6 +13,7 @@ import java.util.EnumSet;
 
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.discordrpc.DiscordRpcPatch.ActivityName;
+import app.morphe.extension.shared.discordrpc.DiscordRpcPatch.CustomActivityNameAvailability;
 import app.morphe.extension.shared.patches.BaseAppRefreshRatePatch.AppRefreshType;
 import app.morphe.extension.shared.patches.BaseAppRefreshRatePatch.RefreshRateType;
 import app.morphe.extension.shared.patches.CustomBrandingPatch;
@@ -21,7 +22,6 @@ import app.morphe.extension.shared.patches.CustomBrandingPatch.NotificationIconT
 import app.morphe.extension.shared.patches.CustomFontPatch.FontType;
 import app.morphe.extension.shared.patches.DownloadMode;
 import app.morphe.extension.shared.patches.ExportVideoDownloader.Codec;
-import app.morphe.extension.shared.patches.PoTokenProviderPatch.PoTokenProviderAvailability;
 import app.morphe.extension.shared.patches.SkipSilencePatch.MinimumPause;
 import app.morphe.extension.shared.patches.SplashAnimationPatch;
 import app.morphe.extension.shared.patches.SplashAnimationPatch.SplashScreenAnimationStyle;
@@ -31,12 +31,14 @@ import app.morphe.extension.shared.patches.glassmenus.GlassMenusPatch.GlassMenus
 import app.morphe.extension.shared.settings.preference.ExternalDownloaderPreference.ExternalDownloaderAvailability;
 import app.morphe.extension.shared.settings.preference.SeekBarPreference;
 import app.morphe.extension.shared.settings.preference.SeekBarPreference.SeekBarConfig;
+import app.morphe.extension.shared.spoof.MicroGStreamSpoofingPatch.MicroGStreamSpoofing;
+import app.morphe.extension.shared.spoof.MicroGStreamSpoofingPatch.MicroGStreamSpoofingAvailability;
+import app.morphe.extension.shared.spoof.MicroGStreamSpoofingPatch.SpoofVideoStreamsAvailability;
+import app.morphe.extension.shared.spoof.MicroGStreamSpoofingPatch.StatsForNerdsAvailability;
 import app.morphe.extension.shared.spoof.SpoofVideoStreamsPatch.JavaScriptClientAvailability;
 import app.morphe.extension.shared.spoof.SpoofVideoStreamsPatch.JavaScriptVariantAvailability;
 import app.morphe.extension.shared.spoof.SpoofVideoStreamsPatch.WebsiteClientAvailability;
 import app.morphe.extension.shared.spoof.js.JavaScriptVariant;
-import app.morphe.extension.shared.theme.ThemeColorPatch.ThemeColorChangeForegroundAvailability;
-import app.morphe.extension.shared.theme.ThemeColorPatch.ThemeColorCustomAvailability;
 import app.morphe.extension.shared.theme.ThemeColorPatch.ThemeColorDark;
 import app.morphe.extension.shared.theme.ThemeColorPatch.ThemeColorLight;
 
@@ -90,9 +92,14 @@ public class SharedYouTubeSettings extends BaseSettings {
     // Theme
     public static final EnumSetting<ThemeColorDark> THEME_COLOR_DARK = new EnumSetting<>("morphe_theme_color_dark", ThemeColorDark.PURE_BLACK, true);
     public static final EnumSetting<ThemeColorLight> THEME_COLOR_LIGHT = new EnumSetting<>("morphe_theme_color_light", ThemeColorLight.WHITE, true);
-    public static final StringSetting THEME_COLOR_DARK_CUSTOM = new StringSetting("morphe_theme_color_dark_custom", "#0F0F0F", true, new ThemeColorCustomAvailability(THEME_COLOR_DARK));
-    public static final StringSetting THEME_COLOR_LIGHT_CUSTOM = new StringSetting("morphe_theme_color_light_custom", "#FFFFFF", true, new ThemeColorCustomAvailability(THEME_COLOR_LIGHT));
-    public static final BooleanSetting THEME_COLOR_CHANGE_FOREGROUND = new BooleanSetting("morphe_theme_color_change_foreground", false, true, new ThemeColorChangeForegroundAvailability());
+    public static final StringSetting THEME_COLOR_DARK_CUSTOM = new StringSetting("morphe_theme_color_dark_custom", "#0F0F0F", true);
+    public static final StringSetting THEME_COLOR_LIGHT_CUSTOM = new StringSetting("morphe_theme_color_light_custom", "#FFFFFF", true);
+    public static final StringSetting THEME_COLOR_DARK_FOREGROUND = new StringSetting("morphe_theme_color_dark_foreground", "#FFFFFF", true);
+    public static final StringSetting THEME_COLOR_LIGHT_FOREGROUND = new StringSetting("morphe_theme_color_light_foreground", "#000000", true);
+    public static final StringSetting THEME_COLOR_DARK_ACCENT = new StringSetting("morphe_theme_color_dark_accent", "#FF0000", true);
+    public static final StringSetting THEME_COLOR_LIGHT_ACCENT = new StringSetting("morphe_theme_color_light_accent", "#FF0000", true);
+    public static final BooleanSetting MUSIC_LIGHT_THEME = new BooleanSetting("morphe_music_light_theme", FALSE, true);
+    public static final BooleanSetting THEME_COLOR_CHANGE_FOREGROUND = new BooleanSetting("morphe_theme_color_change_foreground", FALSE, true);
     public static final BooleanSetting THEME_LAST_USED_DARK_MODE = new BooleanSetting("morphe_theme_last_used_dark_mode", Utils.isDarkModeEnabled(), false, ImportExport.EXCLUDE);
     public static final IntegerSetting THEME_LAST_SPLASH_SCREEN_INDEX = new IntegerSetting("morphe_theme_last_splash_screen_index", -1, false, ImportExport.EXCLUDE);
 
@@ -117,27 +124,37 @@ public class SharedYouTubeSettings extends BaseSettings {
     public static final BooleanSetting REMEMBER_VIDEO_QUALITY_LAST_SELECTED = new BooleanSetting("morphe_remember_video_quality_last_selected", FALSE);
 
     // MicroG
-    public static final BooleanSetting GMS_CORE_REMOTE_AUTH = new BooleanSetting("morphe_gms_core_remote_auth", TRUE, true);
+    public static final BooleanSetting MICROG_REMOTE_AUTH = new BooleanSetting("morphe_microg_remote_auth", TRUE, true);
+
+    /**
+     * Replaces {@link #SPOOF_VIDEO_STREAMS}, which is always off while this is not disabled.
+     */
+    public static final EnumSetting<MicroGStreamSpoofing> MICROG_STREAM_SPOOFING = new EnumSetting<>("morphe_microg_stream_spoofing", MicroGStreamSpoofing.getDefault(), true, new MicroGStreamSpoofingAvailability());
+    public static final LongSetting MICROG_STREAM_SPOOFING_DIALOG_LAST_SHOWN = new LongSetting("morphe_microg_stream_spoofing_dialog_last_shown", 0L, false, ImportExport.EXCLUDE);
+
+    /**
+     * If 'Spoof video streams' was on until this start of the app, such as before MicroG spoofing was the default.
+     */
+    protected static final boolean MICROG_REPLACED_SPOOF_VIDEO_STREAMS;
 
     // Spoof video streams
-    public static final BooleanSetting SPOOF_VIDEO_STREAMS = new BooleanSetting("morphe_spoof_video_streams", TRUE, true, "morphe_spoof_video_streams_user_dialog_message");
-    public static final BooleanSetting SPOOF_VIDEO_STREAMS_STATS_FOR_NERDS = new BooleanSetting("morphe_spoof_video_streams_stats_for_nerds", TRUE, parent(SPOOF_VIDEO_STREAMS));
+    public static final BooleanSetting SPOOF_VIDEO_STREAMS = new BooleanSetting("morphe_spoof_video_streams", TRUE, true, "morphe_spoof_video_streams_user_dialog_message", new SpoofVideoStreamsAvailability());
+    public static final BooleanSetting SPOOF_VIDEO_STREAMS_STATS_FOR_NERDS = new BooleanSetting("morphe_spoof_video_streams_stats_for_nerds", TRUE, new StatsForNerdsAvailability());
     public static final BooleanSetting SPOOF_VIDEO_STREAMS_PLAYER_JS_QUACK = new BooleanSetting("morphe_spoof_video_streams_player_js_quack", TRUE, true, new JavaScriptClientAvailability());
     public static final EnumSetting<JavaScriptVariant> SPOOF_VIDEO_STREAMS_PLAYER_JS_VARIANT = new EnumSetting<>("morphe_spoof_video_streams_player_js_variant", JavaScriptVariant.HOUSE_BRAND, true, new JavaScriptVariantAvailability());
     public static final StringSetting SPOOF_VIDEO_STREAMS_PLAYER_JS_SCRIPTLETS = new StringSetting("morphe_spoof_video_streams_player_js_scriptlets", "", true, new JavaScriptVariantAvailability());
     public static final StringSetting SPOOF_VIDEO_STREAMS_WEBSITE_SCRIPTLETS = new StringSetting("morphe_spoof_video_streams_website_scriptlets", "", true, new WebsiteClientAvailability());
     public static final StringSetting SPOOF_VIDEO_STREAMS_PLAYER_JS_HASH_VALUE = new StringSetting("morphe_spoof_video_streams_player_js_hash_value", "", true, ImportExport.EXCLUDE);
     public static final LongSetting SPOOF_VIDEO_STREAMS_PLAYER_JS_SAVED_MILLISECONDS = new LongSetting("morphe_spoof_video_streams_player_js_saved_milliseconds", -1L, false, ImportExport.EXCLUDE);
+    public static final StringSetting SPOOF_VIDEO_STREAMS_EDGE_VERSION = new StringSetting("morphe_spoof_video_streams_edge_version", "", false, ImportExport.EXCLUDE);
+    public static final StringSetting SPOOF_VIDEO_STREAMS_WEBVIEW_VERSION = new StringSetting("morphe_spoof_video_streams_webview_version", "", false, ImportExport.EXCLUDE);
+    public static final StringSetting SPOOF_VIDEO_STREAMS_WEBSITE_VERSION = new StringSetting("morphe_spoof_video_streams_website_version", "", false, ImportExport.EXCLUDE);
+    public static final LongSetting SPOOF_VIDEO_STREAMS_WEBSITE_VERSION_SAVED_MILLISECONDS = new LongSetting("morphe_spoof_video_streams_website_version_saved_milliseconds", -1L, false, ImportExport.EXCLUDE);
     public static final StringSetting OAUTH2_REFRESH_TOKEN = new StringSetting("morphe_oauth2_refresh_token", "", false, ImportExport.EXCLUDE);
     public static final StringSetting SPOOF_VIDEO_STREAMS_CLIENT_IDS = new StringSetting("morphe_spoof_video_streams_clent_id", "", false, ImportExport.EXCLUDE);
     public static final BooleanSetting SPOOF_VIDEO_STREAMS_CLIENT_FAILING_DIALOG = new BooleanSetting("morphe_spoof_video_streams_client_failing_dialog", FALSE, false, ImportExport.EXCLUDE);
     public static final LongSetting SPOOF_VIDEO_STREAMS_CLIENT_FAILING_DIALOG_LAST_SHOWN = new LongSetting("morphe_spoof_video_streams_client_failing_dialog_last_shown", 0L, false, ImportExport.EXCLUDE);
     public static final BooleanSetting SPOOF_VIDEO_STREAMS_WEBVIEW_DIALOG = new BooleanSetting("morphe_spoof_video_streams_webview_dialog", TRUE, false, ImportExport.EXCLUDE);
-
-    // PoToken provider
-    public static final BooleanSetting EXTERNAL_POTOKEN_PROVIDER = new BooleanSetting("morphe_external_potoken_provider", FALSE, true, "morphe_external_potoken_provider_user_dialog_message", new PoTokenProviderAvailability());
-    public static final BooleanSetting EXTERNAL_POTOKEN_PROVIDER_EXPIRED_DIALOG = new BooleanSetting("morphe_external_potoken_provider_expired_dialog", FALSE, false, ImportExport.EXCLUDE);
-    public static final LongSetting EXTERNAL_POTOKEN_PROVIDER_EXPIRED_DIALOG_LAST_SHOWN = new LongSetting("morphe_external_potoken_provider_expired_dialog_last_shown", 0L, false, ImportExport.EXCLUDE);
 
     // Downloads
     public static final EnumSetting<DownloadMode> DOWNLOAD_MODE = new EnumSetting<>("morphe_download_mode", DownloadMode.IN_APP);
@@ -193,6 +210,8 @@ public class SharedYouTubeSettings extends BaseSettings {
     public static final BooleanSetting DISCORD_RPC_ENABLED = new BooleanSetting("morphe_discord_rpc_enabled", FALSE, true);
     public static final EnumSetting<ActivityName> DISCORD_RPC_ACTIVITY_NAME = new EnumSetting<>("morphe_discord_rpc_activity_name",
             IS_YOUTUBE_MUSIC ? ActivityName.YT_MUSIC_MORPHE : ActivityName.YOUTUBE_MORPHE, false, parent(DISCORD_RPC_ENABLED));
+    public static final StringSetting DISCORD_RPC_CUSTOM_ACTIVITY_NAME = new StringSetting("morphe_discord_rpc_custom_activity_name",
+            IS_YOUTUBE_MUSIC ? "YouTube Music" : "YouTube", false, new CustomActivityNameAvailability());
     public static final StringSetting DISCORD_RPC_DETAILS_TEMPLATE = new StringSetting("morphe_discord_rpc_details_template",
             IS_YOUTUBE_MUSIC ? "{song.name}" : "{video.name}", false, parent(DISCORD_RPC_ENABLED));
     public static final StringSetting DISCORD_RPC_STATE_TEMPLATE = new StringSetting("morphe_discord_rpc_state_template",
@@ -212,11 +231,11 @@ public class SharedYouTubeSettings extends BaseSettings {
     public static final StringSetting DISCORD_RPC_LOGIN_VERIFIER = new StringSetting("morphe_discord_rpc_login_verifier", "", false, ImportExport.EXCLUDE);
 
     // Migration
-    private static final BooleanSetting DEPRECATED_SANITIZE_URL_QUERY = new BooleanSetting("morphe_sanitize_url_query", TRUE);
     private static final BooleanSetting DEPRECATED_VIDEO_QUALITY_PRIORITIZE = new BooleanSetting("morphe_video_quality_prioritize", TRUE);
     private static final BooleanSetting DEPRECATED_DISABLE_DRC_AUDIO = new BooleanSetting("morphe_disable_drc_audio", FALSE);
     private static final BooleanSetting DEPRECATED_DEBUG_PROTOBUFFER = new BooleanSetting("morphe_debug_protobuffer", FALSE, false, ImportExport.EXCLUDE);
     private static final EnumSetting<SplashScreenAnimationStyle> DEPRECATED_SPLASH_SCREEN_ANIMATION_STYLE = new EnumSetting<>("morphe_splash_screen_animation_style", SplashScreenAnimationStyle.FPS_60_ONE_SECOND);
+    private static final BooleanSetting DEPRECATED_GMS_CORE_REMOTE_AUTH = new BooleanSetting("morphe_gms_core_remote_auth", TRUE, true);
     // Discord Rich Presence settings of YouTube Music, before the patch was shared.
     private static final BooleanSetting DEPRECATED_MUSIC_DISCORD_RPC_ENABLED = new BooleanSetting("morphe_music_discord_rpc_enabled", FALSE);
     private static final StringSetting DEPRECATED_MUSIC_DISCORD_RPC_ACTIVITY_NAME = new StringSetting("morphe_music_discord_rpc_activity_name", "");
@@ -240,8 +259,22 @@ public class SharedYouTubeSettings extends BaseSettings {
         SeekBarPreference.register(new SeekBarConfig(GLASS_MENUS_DIM,
                 0, 80, 5, "%"));
 
+        // The settings can be different after an import, such as the ones of YouTube in YouTube Music.
+        if (!MICROG_STREAM_SPOOFING.isAvailable()) {
+            if (MICROG_STREAM_SPOOFING.get() != MicroGStreamSpoofing.DISABLED) {
+                MICROG_STREAM_SPOOFING.resetToDefault();
+                SPOOF_VIDEO_STREAMS.save(true);
+            }
+        } else if (IS_YOUTUBE_MUSIC && MICROG_STREAM_SPOOFING.get() == MicroGStreamSpoofing.LOCAL) {
+            MICROG_STREAM_SPOOFING.resetToDefault();
+        }
+        final boolean useMicroG = MICROG_STREAM_SPOOFING.get() != MicroGStreamSpoofing.DISABLED;
+        MICROG_REPLACED_SPOOF_VIDEO_STREAMS = useMicroG && SPOOF_VIDEO_STREAMS.get();
+        if (useMicroG) {
+            SPOOF_VIDEO_STREAMS.save(false);
+        }
+
         // TODO: Eventually remove these migrations
-        migrateOldSettingToNew(DEPRECATED_SANITIZE_URL_QUERY, SANITIZE_SHARING_LINKS);
         migrateOldSettingToNew(DEPRECATED_VIDEO_QUALITY_PRIORITIZE, PRIORITIZE_VIDEO_QUALITY);
         if (DEPRECATED_DISABLE_DRC_AUDIO.get()) {
             DISABLE_DRC_AUDIO.save(true);
@@ -265,6 +298,7 @@ public class SharedYouTubeSettings extends BaseSettings {
                     : SplashScreenAnimationStyle.MORPHE_COLOR);
         }
         migrateOldSettingToNew(DEPRECATED_SPLASH_SCREEN_ANIMATION_STYLE, SPLASH_SCREEN_STYLE);
+        migrateOldSettingToNew(DEPRECATED_GMS_CORE_REMOTE_AUTH, MICROG_REMOTE_AUTH);
 
         migrateOldSettingToNew(DEPRECATED_MUSIC_DISCORD_RPC_ENABLED, DISCORD_RPC_ENABLED);
         migrateMusicDiscordActivityName();

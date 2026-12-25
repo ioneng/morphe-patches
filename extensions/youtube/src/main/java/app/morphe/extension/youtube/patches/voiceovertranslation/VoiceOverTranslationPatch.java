@@ -32,6 +32,7 @@ import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.settings.Setting;
 import app.morphe.extension.shared.ui.CustomDialog;
+import app.morphe.extension.shared.utils.ActivityUtils;
 import app.morphe.extension.youtube.patches.PlayerVolumePatch;
 import app.morphe.extension.youtube.patches.VideoInformation;
 import app.morphe.extension.youtube.settings.Settings;
@@ -389,6 +390,7 @@ public class VoiceOverTranslationPatch {
             seg.playbackEndMs = seg.endMs;
             seg.durationMs = -1;
         }
+        VoiceCatalog.retrySilentVoices();
         TTSPrefetcher.triggerRescan();
     }
 
@@ -443,8 +445,8 @@ public class VoiceOverTranslationPatch {
         Utils.verifyOnMainThread();
         if (isLoading) return;
         isLoading = true;
-        final String loadLang = resolveTargetLang();
-        final String loadService = Settings.VOT_TRANSLATION_SERVICE.get();
+        String loadLang = resolveTargetLang();
+        String loadService = Settings.VOT_TRANSLATION_SERVICE.get();
 
         Utils.runOnBackgroundThread(() -> {
             try {
@@ -598,6 +600,11 @@ public class VoiceOverTranslationPatch {
             lastSpokenIndex = -1;
             return;
         }
+        // Text without words, such as "...", has no audio.
+        if (!systemVoice && cached.length == 0) {
+            wasExplicitSeek = false;
+            return;
+        }
 
         // Exact if cached, otherwise estimated from char count.
         final long speechDurationMs = getSpeechDurationMs(seg, index, voice, lang);
@@ -694,14 +701,6 @@ public class VoiceOverTranslationPatch {
     }
 
     /**
-     * Estimates natural speech duration from character count and delegates to
-     * {@link #calculateSpeechRate(long, long)}. Used when exact duration is not yet known.
-     */
-    private static float calculateSpeechRate(String text, long availableMs) {
-        return calculateSpeechRate((long) text.length() * TTSEngine.ESTIMATED_MS_PER_CHAR, availableMs);
-    }
-
-    /**
      * Called when the video position is programmatically seeked (e.g. SponsorBlock).
      * Stops any in-progress TTS immediately, regardless of how short the jump was,
      * so stale audio never plays over the new video position.
@@ -773,8 +772,8 @@ public class VoiceOverTranslationPatch {
             return;
         }
 
-        final String lang = resolveTargetLang();
-        final String sample = getTestString();
+        String lang = resolveTargetLang();
+        String sample = getTestString();
         byte[] cached = TTSCache.getPreview(voiceId, lang, sample);
         if (cached != null) {
             PlayerVolumePatch.setDuckMultiplier(Settings.VOT_ORIGINAL_AUDIO_VOLUME.get() / 100.0f);
@@ -831,11 +830,17 @@ public class VoiceOverTranslationPatch {
     /**
      * @param lang ISO 639 (pt) or BCP 47 (pt-BR).
      */
-    private static String resolveVoice(String lang) {
+    static String resolveVoice(String lang) {
         if (Settings.VOT_USE_NATIVE_TTS.get()) return TTS_ENGINE_SYSTEM;
-        String edgeVoice = VoiceCatalog.resolve(lang, Settings.VOT_TTS_VOICE_TYPE.get());
+        String edgeVoice = VoiceCatalog.resolveResponding(lang, Settings.VOT_TTS_VOICE_TYPE.get());
         // Do not persist the temporary fallback: retain the user's Edge voice choice.
         return edgeVoice != null ? edgeVoice : TTS_ENGINE_SYSTEM;
+    }
+
+    static void notifyVoiceUnavailable(String voiceId) {
+        VoiceCatalog.setNotResponding(voiceId);
+        Utils.showSnackbarLong(str("morphe_vot_voice_unavailable", VoiceCatalog.getDisplayName(voiceId),
+                VoiceCatalog.getDisplayName(resolveVoice(resolveTargetLang()))));
     }
 
     static void notifyHttpError(int statusCode) {
@@ -845,7 +850,7 @@ public class VoiceOverTranslationPatch {
         httpErrorDialogShownThisVideo = true;
         Utils.runOnMainThread(() -> {
             Activity activity = Utils.getActivity();
-            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            if (!ActivityUtils.isActive(activity)) return;
             showHttpErrorDialog(activity, statusCode);
         });
     }
@@ -856,7 +861,7 @@ public class VoiceOverTranslationPatch {
         if (TranscriptTranslator.isOpenRouterCreditsError(httpCode, errorBody)) {
             Utils.runOnMainThread(() -> {
                 Activity activity = Utils.getActivity();
-                if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+                if (!ActivityUtils.isActive(activity)) return;
                 showOpenRouterCreditsDialog(activity);
             });
         } else {
@@ -883,11 +888,11 @@ public class VoiceOverTranslationPatch {
         if (httpErrorDialogShownThisVideo) return;
         httpErrorDialogShownThisVideo = true;
         if (TranscriptTranslator.isMyMemoryQuotaError(responseStatus, details)) {
-            final String nextAvailableAt = formatNextAvailableClockTime(
+            String nextAvailableAt = formatNextAvailableClockTime(
                     TranscriptTranslator.parseMyMemoryNextAvailableMinutes(details));
             Utils.runOnMainThread(() -> {
                 Activity activity = Utils.getActivity();
-                if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+                if (!ActivityUtils.isActive(activity)) return;
                 showMyMemoryQuotaDialog(activity, nextAvailableAt);
             });
         } else {

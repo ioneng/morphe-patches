@@ -39,6 +39,8 @@ Second \"item\" text"</string>
   <string name="morphe_settings_import_failure_parse">Importimine ebaõnnestus: %s</string>
   <string name="morphe_settings_navigate_up">Navigeeri üles</string>
   <string name="morphe_settings_search_hint">Otsi seadetest</string>
+  <!-- How many switches of a group are on, such as '2 of 5 on' -->
+  <string name="morphe_switches_dialog_summary">%2$s-st %1$s on sisse</string>
   <string name="morphe_settings_search_bar_hint">%s otsing</string>
   <string name="morphe_settings_search_idle_description">Otsi Morphe seadeid</string>
   <string name="morphe_settings_screen_info_title">Teave</string>
@@ -175,7 +177,6 @@ Teid ei teavitatakse ühegi ootamatutest sündmustest"</string>
   <string name="morphe_debug_logs_none_found">Veaotsingupäevikuid ei leitud</string>
   <string name="morphe_debug_logs_copied_to_clipboard">Veaotsingupäevikud kopeeritud</string>
   <string name="morphe_debug_logs_failed_to_export">Veaotsingupäevikute eksport ebaõnnestus: %s</string>
-  <string name="morphe_debug_logs_clear_toast">Veaotsingupäevikud tühistatud</string>
   <string name="morphe_debug_feature_flags_manager_title">Funktsioonilippude haldur</string>
   <string name="morphe_debug_feature_flags_manager_summary">Halda boolease funktsioonilippude</string>
   <string name="morphe_debug_feature_flags_manager_search_hint">Otsi funktsioonilippudest…</string>
@@ -237,6 +238,12 @@ Käitumine kadus otsingu käigus, seega võib olla kaasatud rohkem kui üks lipp
   <!-- Translations of this should not be longer than the original English text, otherwise the text can be clipped and not entirely shown. -->
   <string name="gms_core_toast_not_installed_message">MicroG ei ole installitud. Installige see</string>
   <string name="gms_core_dialog_title">Vajalik tegevus</string>
+  <string name="gms_core_dialog_old_microg_title">Vajalik on uus MicroG</string>
+  <string name="gms_core_dialog_old_microg_message">"See rakendus vajab nüüd uut MicroG-d ega tööta enam sinu seadmesse installitud vana MicroG-ga.
+
+Vana MicroG-d ei saa uueks versiooniks uuendada. Puuduta veebilehe avamiseks, seejärel laadi alla ja installi uus MicroG.
+
+Ära eemalda vana MicroG-d, nii saab sinu kontod uude MicroG-sse üle kanda"</string>
   <string name="gms_core_dialog_outdated_message">"Sinu MicroG versioon v%1$s on aegunud ja võib põhjustada probleeme.
 
 Palun uuenda MicroG uusimale versioonile v%2$s"</string>
@@ -268,7 +275,7 @@ Kui aku optimeerimist ei muudeta, võib esineda järgmist:
 • Taustal esitamine ei pruugi töötada"</string>
   <string name="morphe_gms_core_remote_auth_title">Logi sisse Google\'i rakendustesse</string>
   <string name="morphe_gms_core_remote_auth_summary">Võimaldab sisselogimist teistesse Google\'i rakendustesse MicroG kaudu</string>
-  <string name="morphe_gms_core_remote_auth_not_available">Vajalik on uuendamine uusima MicroG-RE versioonile</string>
+  <string name="morphe_gms_core_remote_auth_not_available">Nõuab värskendamist uusimale MicroG versioonile</string>
   <!-- misc.sharesheet.openSystemShareSheetPatch -->
   <string name="morphe_open_system_share_sheet_title">Ava süsteemi jagamisakend</string>
   <string name="morphe_open_system_share_sheet_summary">Sisu jagamisel avatakse rakenduse sise jagamise ekraani asemel süsteemi jagamise ekraan</string>
