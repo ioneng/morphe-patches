@@ -18,16 +18,6 @@ internal object Constants {
         ),
         targets = listOf(
             AppTarget(
-                version = "21.50.524",
-                minSdk = 29,
-                isExperimental = true
-            ),
-            AppTarget(
-                version = "21.49.128",
-                minSdk = 29,
-                isExperimental = true
-            ),
-            AppTarget(
                 version = "21.35.448",
                 minSdk = 29
             ),
